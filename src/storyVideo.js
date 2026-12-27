@@ -66,6 +66,19 @@ function cover(x, img, t, dur, i) {
   x.drawImage(img, (VW - w) * fx, (VH - h) * fy, w, h);
 }
 
+// A tiny copy stretched large reads as a blur, and works in every browser.
+const soft = new WeakMap();
+function softCopy(img) {
+  if (!soft.has(img)) {
+    const c = document.createElement("canvas");
+    c.width = 27; c.height = 48;
+    const k = Math.max(27 / img.naturalWidth, 48 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+    c.getContext("2d").drawImage(img, (27 - w) / 2, (48 - h) / 2, w, h);
+    soft.set(img, c);
+  }
+  return soft.get(img);
+}
+
 function scene(x, s, t, img, photo) {
   const [a, b] = SKIES[s.i % SKIES.length];
   const number = /\d/.test(s.key || "");
@@ -75,6 +88,22 @@ function scene(x, s, t, img, photo) {
   x.fillStyle = g; x.fillRect(0, 0, VW, VH);
   const pop = back((t - 0.08) / 0.38);
 
+  if (showPhoto && photo && img.naturalWidth / img.naturalHeight > 1.15) {
+    // A wide picture would lose its subject in a tall crop, so show nearly all
+    // of it in a frame, over a soft blurred copy of itself.
+    x.imageSmoothingQuality = "high";
+    x.drawImage(softCopy(img), -60, -100, VW + 120, VH + 200);
+    x.fillStyle = "rgba(18,10,46,.5)"; x.fillRect(0, 0, VW, VH);
+    const p = clamp(t / s.dur), ar = img.naturalWidth / img.naturalHeight;
+    const w = 1000, h = w / Math.min(ar, 1.3), k = 0.9 + 0.1 * Math.max(0, pop);
+    x.save();
+    x.translate(VW / 2, 720); x.scale(k, k);
+    x.beginPath(); x.roundRect(-w / 2, -h / 2, w, h, 48); x.clip();
+    const z = 1.02 + 0.08 * (s.i % 2 ? 1 - p : p), ih = h * z, iw = ih * ar;
+    x.drawImage(img, -w / 2 + (w - iw) * (s.i % 2 ? 1 - p : p), -ih / 2, iw, ih);
+    x.restore();
+    return;
+  }
   if (showPhoto && photo) {
     cover(x, img, t, s.dur, s.i);
     const d = x.createLinearGradient(0, 700, 0, VH);
