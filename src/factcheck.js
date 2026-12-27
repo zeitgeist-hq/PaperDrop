@@ -37,6 +37,7 @@ export function cardText(card) {
     case "finding": return [card.headline, card.bigStat, card.comparison];
     case "so-what": return [...(card.points || [])];
     case "3mt": return [card.title, card.bigStat, card.statLabel, card.takeaway];
+    case "video": return (card.scenes || []).map(s => s.say);
     case "script": return (card.parts || []).map(p => p.text);
     default: return [];
   }

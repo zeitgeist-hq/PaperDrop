@@ -1,29 +1,25 @@
 # PaperDrop
 
-**Making science scroll-worthy.**
+**You spent years on it. Give it 45 seconds.**
 
-**Live demo:** https://paperdrop-iota.vercel.app
+**Try it:** https://paperdrop-iota.vercel.app
 
-PaperDrop turns a research paper into a five-card, swipeable carousel that reads like a social media post. Paste a paper link (DOI, journal page, arXiv, PubMed or PMC) or the abstract itself, and in a few seconds you get a fact-checked carousel, ready-made images and a caption you can post.
+PaperDrop turns a research paper into something people want to watch, swipe or listen to. Paste a paper link (DOI, journal page, arXiv, PubMed or PMC) or the abstract, pick what it should become, and post it. Free, no account.
 
 ## What it makes
 
-Every abstract becomes five cards:
-
-1. **The finding:** the headline result, written as a hook
-2. **The study:** how the work was done, as three quick stats
-3. **Key data:** the single number that matters most
-4. **Why it matters:** three plain-language takeaways
-5. **The source:** title, authors, journal and DOI
+- **A short video:** a story told as a chain of problems, about 40 seconds long, with moving captions. Edit any line and the preview updates. The 1080 × 1920 MP4 is made in your browser, so nothing is uploaded.
+- **A carousel:** six slides, from a cover that hooks to the source. Images are 1080 × 1350, the portrait size Instagram and LinkedIn use.
+- **A 3MT slide:** one static 16:9 slide and a script under three minutes, saved as PowerPoint with the script in the speaker notes.
 
 Plus:
 
-- **Post-ready images:** each card is laid out at 1080 × 1350, the portrait size Instagram and LinkedIn use, and text shrinks to fit instead of getting cut off. On a phone, the images go straight to Photos or any app; on a computer they download as a ZIP.
-- **A visible fact check:** every number on the cards is matched against the abstract, and each claim comes with the line of the abstract it rests on. Anything that can't be matched is flagged.
+- **A visible fact check:** every number is matched against the abstract, and each claim comes with the line of the abstract it rests on. Anything that can't be matched is flagged.
 - **A ready-to-paste caption** with hashtags, the paper's title and its DOI link.
 - **Three audiences:** general public, students or fellow scientists, each with its own depth and vocabulary.
+- **Day and night mode:** follows your device until you choose.
 - **Short share links:** every carousel can get its own link (`/c/<id>`) that opens it for anyone, with a button to make their own.
-- **Real topic images:** the hook card shows a freely licensed picture of the topic from Wikimedia Commons, credited on the card. No photos of people.
+- **Real topic images:** your topic gets a freely licensed picture of the topic from Wikimedia Commons, always credited. No photos of people.
 
 ## Where the paper details come from
 
@@ -40,7 +36,9 @@ Most research never leaves the journal. PaperDrop is for scientists, students an
 - OpenAlex, Crossref, Europe PMC, Semantic Scholar and arXiv APIs for paper lookup (`api/paper.js`)
 - Wikipedia and Wikimedia Commons for freely licensed topic images (`api/image.js`)
 - Vercel Blob for share links (`api/share.js`)
-- html-to-image and JSZip for image export
+- html-to-image and JSZip for image export, PptxGenJS for the 3MT slide
+- WebCodecs and mp4-muxer for the video, drawn frame by frame on a canvas (`src/storyVideo.js`)
+- Gabarito and Figtree typefaces, self-hosted
 
 ## Run it locally
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Fit, isPhoto } from "./Card.jsx";
 import { renderCards, canShareFiles, slug } from "./exportImages.js";
+import { FactFold, Fold, saveFile, useCopy, useWidth } from "./ui.jsx";
 
 // Three Minute Thesis: one static 16:9 slide (no animation, per 3MT rules)
 // plus a spoken script timed to fit inside three minutes.
@@ -50,54 +51,41 @@ export function SlideView({ slide, image, presenter }) {
 function words(t = "") { return (t.trim().match(/\S+/g) || []).length; }
 function mmss(sec) { const s = Math.round(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
 
-const ui = {
-  label: { fontSize: 10, fontWeight: 900, letterSpacing: "0.2em", color: "rgba(255,255,255,0.35)", textTransform: "uppercase", display: "block", marginBottom: 8 },
-  input: { background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, padding: "10px 12px", fontSize: 13, color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit", boxSizing: "border-box", width: "100%" },
-  ghostBtn: { padding: "11px 14px", borderRadius: 12, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.8)", fontWeight: 700, fontSize: 13, cursor: "pointer" },
-  primaryBtn: { padding: "13px 16px", borderRadius: 14, border: "none", background: "linear-gradient(135deg,#7c3aed,#db2777)", color: "white", fontWeight: 800, fontSize: 14, cursor: "pointer" },
-  panel: { background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 18, padding: 16 },
-};
-
-export default function ThreeMTView({ talk, image, paper, factPanel, onError }) {
+export default function ThreeMTView({ talk, image, paper, check, onError }) {
+  const vw = useWidth();
+  const width = Math.min(580, vw - 40);
+  const scale = width / SLIDE_W;
   const [slide, setSlide] = useState(talk.slide);
   const [presenter, setPresenter] = useState({ name: "", school: "" });
   const [busy, setBusy] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [width, setWidth] = useState(() => Math.min(560, (typeof window !== "undefined" ? window.innerWidth : 600) - 40));
+  const [copied, copy] = useCopy();
   const exportRef = useRef(null);
-
   useEffect(() => { setSlide(talk.slide); }, [talk]);
-  useEffect(() => {
-    const on = () => setWidth(Math.min(560, window.innerWidth - 40));
-    window.addEventListener("resize", on);
-    return () => window.removeEventListener("resize", on);
-  }, []);
 
   const total = useMemo(() => talk.script.reduce((n, p) => n + words(p.text), 0), [talk]);
   const seconds = (total / WPM) * 60;
   const scriptText = talk.script.map(p => `${p.part}\n${p.text}`).join("\n\n");
   const name = slug(paper?.title || slide.title);
-  const scale = width / SLIDE_W;
+  const edit = k => e => setSlide(s => ({ ...s, [k]: e.target.value }));
+  const who = k => e => setPresenter(p => ({ ...p, [k]: e.target.value }));
 
   async function slideFile() {
     const [file] = await renderCards([exportRef.current], `${name}-3mt-slide`, { width: SLIDE_W, height: SLIDE_H });
     return file;
   }
-
   async function savePng() {
-    setBusy("png");
+    setBusy("png"); onError("");
     try {
       const file = await slideFile();
       if (canShareFiles([file])) {
         try { await navigator.share({ files: [file] }); return; } catch (e) { if (e?.name === "AbortError") return; }
       }
-      download(file, file.name);
-    } catch { onError?.("Couldn't make the slide image. Try again."); }
+      saveFile(file);
+    } catch { onError("The slide image didn't finish. Try again."); }
     finally { setBusy(""); }
   }
-
   async function savePptx() {
-    setBusy("pptx");
+    setBusy("pptx"); onError("");
     try {
       const file = await slideFile();
       const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
@@ -109,85 +97,51 @@ export default function ThreeMTView({ talk, image, paper, factPanel, onError }) 
       s.addImage({ data: dataUrl, x: 0, y: 0, w: 13.333, h: 7.5 });
       s.addNotes(scriptText);
       await pptx.writeFile({ fileName: `${name}-3mt.pptx` });
-    } catch { onError?.("Couldn't make the PowerPoint file. Try again."); }
+    } catch { onError("The PowerPoint didn't finish. Try again."); }
     finally { setBusy(""); }
   }
 
-  function copyScript() {
-    navigator.clipboard?.writeText(scriptText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
-  }
-
-  const edit = (k) => (e) => setSlide(s => ({ ...s, [k]: e.target.value }));
-
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ width, height: SLIDE_H * scale, borderRadius: 14, overflow: "hidden", boxShadow: "0 30px 80px rgba(0,0,0,0.6)", margin: "0 auto" }}>
+    <>
+      <div className="stage" style={{ width, height: SLIDE_H * scale, borderRadius: 16 }}>
         <div style={{ width: SLIDE_W, height: SLIDE_H, transform: `scale(${scale})`, transformOrigin: "top left" }}>
           <SlideView slide={slide} image={image} presenter={presenter} />
         </div>
       </div>
-      <p style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", textAlign: "center", margin: 0 }}>One static slide, no animation: built for 3MT rules. Check your own competition's rules too.</p>
 
-      <div style={ui.panel}>
-        <div style={ui.label}>Make it yours</div>
-        <div style={{ display: "grid", gap: 8 }}>
-          <input style={ui.input} value={slide.title} onChange={edit("title")} placeholder="Talk title" />
-          <div style={{ display: "flex", gap: 8 }}>
-            <input style={{ ...ui.input, flex: "0 0 34%" }} value={slide.bigStat} onChange={edit("bigStat")} placeholder="Big number" />
-            <input style={ui.input} value={slide.statLabel} onChange={edit("statLabel")} placeholder="What it means" />
+      <div className="actions">
+        <button type="button" className="btn" onClick={savePptx} disabled={!!busy}>{busy === "pptx" ? "Making the PowerPoint" : "Save as PowerPoint"}</button>
+        <button type="button" className="btn quiet" onClick={savePng} disabled={!!busy}>{busy === "png" ? "Making the image" : "Save as image"}</button>
+        <p className="hint">The script goes in the PowerPoint's speaker notes.</p>
+      </div>
+
+      <div className="folds">
+        <Fold open title="Your script" note={`${mmss(seconds)} at a relaxed pace`} tone={seconds > 180 ? "warn" : "good"}>
+          {seconds > 180 && <p className="note" style={{ margin: "0 0 14px" }}>Trim a little to stay under 3:00.</p>}
+          {talk.script.map((p, i) => <div className="part" key={i}><b>{p.part}</b><p>{p.text}</p></div>)}
+          <button type="button" className="text-btn" onClick={() => copy(scriptText, "s")}>{copied ? "Copied" : "Copy script"}</button>
+        </Fold>
+        <Fold title="Edit the slide">
+          <input value={slide.title} onChange={edit("title")} placeholder="Talk title" aria-label="Talk title" />
+          <div className="pair">
+            <input value={slide.bigStat} onChange={edit("bigStat")} placeholder="Big number" aria-label="Big number" />
+            <input value={slide.statLabel} onChange={edit("statLabel")} placeholder="What it means" aria-label="What the number means" />
           </div>
-          <input style={ui.input} value={slide.takeaway} onChange={edit("takeaway")} placeholder="One-line takeaway" />
-          <div style={{ display: "flex", gap: 8 }}>
-            <input style={ui.input} value={presenter.name} onChange={e => setPresenter(p => ({ ...p, name: e.target.value }))} placeholder="Your name (optional)" />
-            <input style={ui.input} value={presenter.school} onChange={e => setPresenter(p => ({ ...p, school: e.target.value }))} placeholder="University (optional)" />
+          <input value={slide.takeaway} onChange={edit("takeaway")} placeholder="One takeaway" aria-label="Takeaway" />
+          <div className="pair">
+            <input value={presenter.name} onChange={who("name")} placeholder="Your name" aria-label="Your name" />
+            <input value={presenter.school} onChange={who("school")} placeholder="University" aria-label="University" />
           </div>
-        </div>
+          <p className="hint">Built for the usual 3MT rules: one slide, no animation. Check your own competition's rules too.</p>
+        </Fold>
+        <FactFold check={check} />
       </div>
 
-      {factPanel}
-
-      <div style={ui.panel}>
-        <div style={ui.label}>Download</div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <button onClick={savePptx} disabled={!!busy} style={ui.primaryBtn}>{busy === "pptx" ? "Making PowerPoint…" : "📊 PowerPoint (.pptx)"}</button>
-          <button onClick={savePng} disabled={!!busy} style={ui.ghostBtn}>{busy === "png" ? "Making image…" : "🖼️ Slide image (PNG)"}</button>
-        </div>
-        <p style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", margin: "8px 0 0" }}>The PowerPoint has your script in the speaker notes.</p>
-      </div>
-
-      <div style={ui.panel}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-          <span style={{ ...ui.label, marginBottom: 0 }}>Your 3-minute script</span>
-          <button onClick={copyScript} style={{ ...ui.ghostBtn, padding: "6px 10px", fontSize: 12 }}>{copied ? "✓ Copied" : "Copy"}</button>
-        </div>
-        <p style={{ fontSize: 12, margin: "0 0 12px", color: seconds > 180 ? "#fbbf24" : "#6ee7b7", fontWeight: 700 }}>
-          {total} words · about {mmss(seconds)} at a relaxed pace{seconds > 180 ? ", trim a little to stay under 3:00" : ""}
-        </p>
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          {talk.script.map((p, i) => (
-            <div key={i}>
-              <div style={{ fontSize: 11, fontWeight: 900, color: "#c4b5fd", letterSpacing: "0.08em", textTransform: "uppercase" }}>{p.part} · {words(p.text)} words</div>
-              <p style={{ margin: "4px 0 0", fontSize: 14, lineHeight: 1.65, color: "rgba(255,255,255,0.85)" }}>{p.text}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div aria-hidden style={{ position: "fixed", left: -30000, top: 0, pointerEvents: "none" }}>
+      <div aria-hidden className="off">
         <div ref={exportRef} style={{ width: SLIDE_W, height: SLIDE_H }}>
           <SlideView slide={slide} image={image} presenter={presenter} />
         </div>
       </div>
-    </div>
+    </>
   );
-}
-
-function download(file, name) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(file);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

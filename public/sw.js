@@ -1,7 +1,7 @@
 // PaperDrop service worker: makes the app installable and quick to open.
 // Pages load fresh from the network when online and fall back to the cached
 // copy offline. Built assets are cached as they load. API calls are never cached.
-const CACHE = "paperdrop-v1";
+const CACHE = "paperdrop-v2";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon-192.png"])));
