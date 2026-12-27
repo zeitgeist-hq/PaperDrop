@@ -96,6 +96,57 @@ function parse3MT(text) {
   };
 }
 
+// Short video: a chain of quick scenes where every answer opens the next
+// question. The browser turns the scenes into a captioned vertical video.
+const SYSTEM_PROMPT_VIDEO = (audience) => `You turn research paper abstracts into scripts for short vertical videos (about 30 to 40 seconds) that people watch to the end.
+Write for ${AUDIENCES[audience]}
+
+How the story works:
+- It is a chain: a situation, then a problem, then what happens, then a new problem, until the finding lands. Each line must make the viewer need the next one.
+- Follow one concrete main character through the whole story: the animal, molecule, material, cell, patient group or object the study is about.
+- Open in the middle of something concrete and a little surprising, never with "Scientists found" or "Did you know". Example of the style, from a study of raccoons and puzzle boxes: "Put one marshmallow in a locked box, and give it to a raccoon." / "It opens the door and eats the marshmallow." / "Now the box is empty, so it should walk away." / "But it doesn't." / "It opens the next door. And the next one."
+- Short spoken sentences. Plain verbs. Use "but", "so" and "now" to link lines. One very short line somewhere in the middle for rhythm.
+- The last line is a small twist that calls back to the opening.
+
+Return ONLY one JSON object, with no markdown and no backticks, in exactly this shape:
+{
+  "title": "<name of the story, max 7 words>",
+  "scenes": [
+    {"say":"<what the narrator says, one or two very short sentences, 3 to 16 words>","emoji":"<one emoji that pictures this moment>","key":"<the one word or number copied exactly from say to highlight>"}
+  ],
+  "caption": "<ready-to-post caption, 2 to 3 short sentences ending with a question for viewers, no hashtags, no links>",
+  "hashtags": ["<4 to 6 relevant hashtags without the # sign and without spaces>"],
+  "facts": [{"claim":"<each number or specific factual claim in the scenes>","quote":"<the exact words from the abstract that support it, copied verbatim, max 30 words>"}],
+  "imageQuery": "<the main physical subject of the study as an English Wikipedia article title, such as Raccoon, Leatherback sea turtle or Graphene. Must be a material, molecule, organism, organ, object, place or natural phenomenon, never a person or company. Empty string if nothing fits>"
+}
+Write 8 to 10 scenes and 75 to 110 words in total. Use a different emoji in every scene.
+
+Accuracy rules (most important):
+- Use ONLY what the abstract or paper details state. Never invent numbers, steps, places, results or motives. Everyday context everyone knows is fine.
+- Every number must appear in the abstract.
+- Keep the authors' level of certainty: if they say "may" or "suggests", the script says "may" or "might".
+- If the work was done in cells, in mice, in captive animals or in a simulation, one line must make that clear.
+- Use everyday words that are still correct (for example, "rust" means iron oxide only).
+- Every entry in facts must quote the abstract word for word.`;
+
+function parseVideo(text) {
+  const raw = text.replace(/```json|```/g, "");
+  const obj = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const scenes = (Array.isArray(obj?.scenes) ? obj.scenes : []).slice(0, 12)
+    .map(s => ({ say: str(s?.say, 160), emoji: str(s?.emoji, 16), key: str(s?.key, 40) }))
+    .filter(s => s.say);
+  if (scenes.length < 5) throw new Error("bad scenes");
+  return {
+    title: str(obj.title, 90) || scenes[0].say,
+    scenes,
+    caption: str(obj.caption, 800),
+    hashtags: Array.isArray(obj.hashtags) ? obj.hashtags.filter(h => typeof h === "string").map(h => h.replace(/[#\s]/g, "")).filter(Boolean).slice(0, 8) : [],
+    facts: Array.isArray(obj.facts) ? obj.facts.filter(f => f && typeof f.claim === "string").slice(0, 20) : [],
+    imageQuery: str(obj.imageQuery, 80),
+  };
+}
+
 function cleanMeta(meta) {
   if (!meta || typeof meta !== "object") return null;
   const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
@@ -170,6 +221,7 @@ export default async function handler(request) {
   }
   if (!AUDIENCES[audience]) audience = "public";
   const is3MT = format === "3mt";
+  const isVideo = format === "video";
 
   const m = cleanMeta(meta);
   const details = m
@@ -185,11 +237,13 @@ export default async function handler(request) {
   const stream = new ReadableStream({
     async start(controller) {
       const keepAlive = setInterval(() => controller.enqueue(enc.encode(" ")), 5000);
-      let payload = { error: is3MT ? "3MT generation failed" : "Card generation failed" };
+      let payload = { error: is3MT ? "3MT generation failed" : isVideo ? "Video generation failed" : "Card generation failed" };
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
           if (is3MT) {
             payload = { talk: parse3MT(await callClaude(SYSTEM_PROMPT_3MT, content)), format: "3mt" };
+          } else if (isVideo) {
+            payload = { video: parseVideo(await callClaude(SYSTEM_PROMPT_VIDEO(audience), content)), format: "video", audience };
           } else {
             payload = { result: parseResult(await callClaude(SYSTEM_PROMPT(audience), content)), audience };
           }
